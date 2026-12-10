@@ -678,6 +678,11 @@ document.getElementById('kanbanMenuBtn').addEventListener('click', () => {
     ipcRenderer.send('open-kanban');
 });
 
+document.getElementById('weeklyMenuBtn').addEventListener('click', () => {
+    closeOptionsMenu();
+    ipcRenderer.send('open-weekly');
+});
+
 document.getElementById('closedNotesMenuBtn').addEventListener('click', () => {
     closeOptionsMenu();
     ipcRenderer.send('open-closed-notes');

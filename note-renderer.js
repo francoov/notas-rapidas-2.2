@@ -200,6 +200,14 @@ function updateUndoRedoButtons() {
     if (redoBtn) redoBtn.disabled = redoStack.length === 0;
 }
 
+// Modo incrustado (vista semanal): la nota se muestra dentro de otra ventana
+const IS_EMBEDDED = new URLSearchParams(window.location.search).get('embedded') === '1';
+if (IS_EMBEDDED) {
+    document.documentElement.classList.add('embedded');
+    // Permite a la vista semanal saber si la nota cambió en otra ventana
+    window.__getNoteUpdatedAt = () => (noteData && noteData.updatedAt) || null;
+}
+
 // Obtener ID de la nota desde la URL
 function getNoteId() {
     const urlParams = new URLSearchParams(window.location.search);

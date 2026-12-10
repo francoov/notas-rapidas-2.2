@@ -22,6 +22,7 @@ function getNoteWindowById(noteId) {
 
 let settingsWindow = null; // Ventana de configuración
 let closedNotesWindow = null; // Ventana de notas cerradas
+let weeklyWindow = null; // Ventana de vista semanal
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
@@ -238,6 +239,10 @@ ipcMain.on('note-updated', (event, noteData) => {
   if (kanbanWindow && !kanbanWindow.isDestroyed()) {
     kanbanWindow.webContents.send('notes-updated');
   }
+  // Notificar a la vista semanal si está abierta
+  if (weeklyWindow && !weeklyWindow.isDestroyed()) {
+    weeklyWindow.webContents.send('notes-updated');
+  }
   // Notificar a la ventana de la nota si está abierta (pero no a la que envió la actualización,
   // para evitar re-render y pérdida de foco al escribir rápido)
   const noteWindow = noteWindows.get(noteData.id);
@@ -270,6 +275,35 @@ ipcMain.on('open-kanban', (event) => {
 
   kanbanWindow.on('closed', () => {
     kanbanWindow = null;
+  });
+});
+
+ipcMain.on('open-weekly', (event) => {
+  if (weeklyWindow && !weeklyWindow.isDestroyed()) {
+    weeklyWindow.focus();
+    return;
+  }
+
+  weeklyWindow = new BrowserWindow({
+    width: 1400,
+    height: 750,
+    webPreferences: {
+      nodeIntegration: true,
+      contextIsolation: false,
+      // Cada día incrusta el editor de nota (note.html) en un iframe que necesita require()
+      nodeIntegrationInSubFrames: true
+    },
+    frame: true,
+    resizable: true,
+    title: 'Vista semanal',
+    backgroundColor: '#333333',
+    icon: iconPath
+  });
+
+  weeklyWindow.loadFile('weekly.html');
+
+  weeklyWindow.on('closed', () => {
+    weeklyWindow = null;
   });
 });
 
@@ -426,6 +460,9 @@ ipcMain.on('data-imported', () => {
   }
   if (closedNotesWindow && !closedNotesWindow.isDestroyed()) {
     closedNotesWindow.webContents.send('data-imported');
+  }
+  if (weeklyWindow && !weeklyWindow.isDestroyed()) {
+    weeklyWindow.webContents.send('data-imported');
   }
 });
 

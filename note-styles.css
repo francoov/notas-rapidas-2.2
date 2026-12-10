@@ -48,6 +48,12 @@ body {
     cursor: move;
 }
 
+/* Modo incrustado (vista semanal): sin barra de ventana ni título (la fecha va en la columna) */
+html.embedded .note-header-toolbar,
+html.embedded .note-header-title-row {
+    display: none;
+}
+
 .note-header-title-row {
     display: flex;
     align-items: center;
