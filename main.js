@@ -29,17 +29,44 @@ if (!gotSingleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (!mainWindow || mainWindow.isDestroyed()) {
-      createMainWindow();
-    } else {
-      if (mainWindow.isMinimized()) {
-        mainWindow.restore();
-      }
-      mainWindow.focus();
-    }
+    openWeeklyWindow();
   });
 }
 
+// Vista semanal: es la primera ventana que se abre
+function openWeeklyWindow() {
+  if (weeklyWindow && !weeklyWindow.isDestroyed()) {
+    if (weeklyWindow.isMinimized()) {
+      weeklyWindow.restore();
+    }
+    weeklyWindow.focus();
+    return;
+  }
+
+  weeklyWindow = new BrowserWindow({
+    width: 1400,
+    height: 750,
+    webPreferences: {
+      nodeIntegration: true,
+      contextIsolation: false,
+      // Cada día incrusta el editor de nota (note.html) en un iframe que necesita require()
+      nodeIntegrationInSubFrames: true
+    },
+    frame: true,
+    resizable: true,
+    title: 'Vista semanal',
+    backgroundColor: '#333333',
+    icon: iconPath
+  });
+
+  weeklyWindow.loadFile('weekly.html');
+
+  weeklyWindow.on('closed', () => {
+    weeklyWindow = null;
+  });
+}
+
+// Listado de notas: solo se crea cuando el usuario lo abre
 function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 400,
@@ -116,11 +143,11 @@ app.whenReady().then(() => {
     dataStore = null;
     console.warn('[storage] SQLite no disponible, usando localStorage. Motivo:', err.message);
   }
-  createMainWindow();
+  openWeeklyWindow();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow();
+      openWeeklyWindow();
     }
   });
 });
@@ -206,6 +233,9 @@ ipcMain.on('open-note', (event, noteId) => {
   } else {
     const window = noteWindows.get(noteId);
     if (window && !window.isDestroyed()) {
+      if (window.isMinimized()) {
+        window.restore();
+      }
       window.focus();
     }
   }
@@ -222,6 +252,9 @@ ipcMain.on('delete-note', (event, noteId) => {
   // Primero notificar a la ventana principal para que actualice la lista (antes de cerrar, así visibilitychange no recarga datos viejos)
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('note-deleted', noteId);
+  }
+  if (weeklyWindow && !weeklyWindow.isDestroyed()) {
+    weeklyWindow.webContents.send('notes-updated');
   }
   // Luego cerrar la ventana de la nota
   const window = getNoteWindowById(noteId);
@@ -242,6 +275,12 @@ ipcMain.on('note-updated', (event, noteData) => {
   // Notificar a la vista semanal si está abierta
   if (weeklyWindow && !weeklyWindow.isDestroyed()) {
     weeklyWindow.webContents.send('notes-updated');
+    // Y a la nota incrustada, para que no sobrescriba después lo editado en otra ventana
+    const sender = event.senderFrame;
+    weeklyWindow.webContents.mainFrame.frames.forEach((frame) => {
+      const isSender = sender && frame.processId === sender.processId && frame.routingId === sender.routingId;
+      if (!isSender) frame.send('note-data-updated', noteData);
+    });
   }
   // Notificar a la ventana de la nota si está abierta (pero no a la que envió la actualización,
   // para evitar re-render y pérdida de foco al escribir rápido)
@@ -278,34 +317,7 @@ ipcMain.on('open-kanban', (event) => {
   });
 });
 
-ipcMain.on('open-weekly', (event) => {
-  if (weeklyWindow && !weeklyWindow.isDestroyed()) {
-    weeklyWindow.focus();
-    return;
-  }
-
-  weeklyWindow = new BrowserWindow({
-    width: 1400,
-    height: 750,
-    webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
-      // Cada día incrusta el editor de nota (note.html) en un iframe que necesita require()
-      nodeIntegrationInSubFrames: true
-    },
-    frame: true,
-    resizable: true,
-    title: 'Vista semanal',
-    backgroundColor: '#333333',
-    icon: iconPath
-  });
-
-  weeklyWindow.loadFile('weekly.html');
-
-  weeklyWindow.on('closed', () => {
-    weeklyWindow = null;
-  });
-});
+ipcMain.on('open-weekly', () => openWeeklyWindow());
 
 ipcMain.on('open-settings', (event) => {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
