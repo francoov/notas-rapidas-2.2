@@ -470,6 +470,19 @@ function setupColumnDropZones() {
     });
 }
 
+// Dibujar los íconos una sola vez por cuadro, sin importar cuántas tarjetas se creen.
+// lucide.createIcons() recorre todo el documento: una llamada por tarjeta congelaba la ventana.
+let iconsRenderScheduled = false;
+
+function scheduleIconsRender() {
+    if (iconsRenderScheduled || typeof lucide === 'undefined') return;
+    iconsRenderScheduled = true;
+    requestAnimationFrame(() => {
+        iconsRenderScheduled = false;
+        lucide.createIcons();
+    });
+}
+
 // Crear una card para un bloque
 function createCard(block) {
     const card = document.createElement('div');
@@ -598,12 +611,7 @@ function createCard(block) {
         card.classList.add('marked');
     }
 
-    // Inicializar iconos de Lucide en el botón
-    if (typeof lucide !== 'undefined') {
-        requestAnimationFrame(() => {
-            lucide.createIcons({ container: deleteBtn });
-        });
-    }
+    scheduleIconsRender();
 
     return card;
 }
@@ -1168,14 +1176,9 @@ function updateSortButtonsState() {
         const newIcon = document.createElement('i');
         newIcon.setAttribute('data-lucide', iconName);
         btn.appendChild(newIcon);
-        
-        // Inicializar el icono con Lucide (con un pequeño delay para asegurar que funcione)
-        if (typeof lucide !== 'undefined') {
-            setTimeout(() => {
-                lucide.createIcons({ container: btn });
-            }, 0);
-        }
     });
+
+    scheduleIconsRender();
 }
 
 // Configurar event listeners para los botones de ordenar
