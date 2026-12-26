@@ -399,21 +399,9 @@ body {
 }
 
 /* Scrollbar styling */
+/* Barra oculta: reservaba 8px a la derecha y cortaba las notas antes del borde. El scroll sigue funcionando. */
 .notes-list::-webkit-scrollbar {
-    width: 8px;
-}
-
-.notes-list::-webkit-scrollbar-track {
-    background: #333333;
-}
-
-.notes-list::-webkit-scrollbar-thumb {
-    background: #3E3E3E;
-    border-radius: 4px;
-}
-
-.notes-list::-webkit-scrollbar-thumb:hover {
-    background: #4E4E4E;
+    width: 0;
 }
 
 /* Modal de confirmación */

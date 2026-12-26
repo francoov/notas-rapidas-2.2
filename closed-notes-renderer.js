@@ -112,16 +112,16 @@ function formatDate(dateString) {
 function getPlainText(content) {
     if (!content) return '';
     
-    if (Array.isArray(content) && content.length > 0) {
-        const blocksWithContent = content.filter(block => block && block.content && block.content.trim());
-        if (blocksWithContent.length > 0) {
-            const texts = blocksWithContent.map(block => {
+    // Nunca tratar el arreglo de bloques como HTML: daría "[object Object]"
+    if (Array.isArray(content)) {
+        const texts = content
+            .filter(block => block && block.type !== 'divider' && block.content && block.content.trim())
+            .map(block => {
                 const div = document.createElement('div');
                 div.innerHTML = block.content;
                 return div.textContent || div.innerText || '';
             });
-            return texts.join(' ').trim();
-        }
+        return texts.join(' ').trim();
     }
     
     const div = document.createElement('div');
@@ -159,6 +159,11 @@ async function generateSummary(content, note) {
         note.summary = cachedSummary;
         note.contentHash = contentHash;
         return { text: cachedSummary, isEmpty: false };
+    }
+    
+    // Sin clave de API no se consulta nada: la lista se muestra de inmediato con las primeras palabras
+    if (!process.env.OPENAI_API_KEY) {
+        return { text: limitedText.split(' ').slice(0, 5).join(' ') || 'Sin resumen', isEmpty: false };
     }
     
     try {
@@ -276,12 +281,8 @@ async function renderNotes() {
 
     if (typeof lucide !== 'undefined') {
         requestAnimationFrame(() => {
-            const icons = notesList.querySelectorAll('[data-lucide]');
-            icons.forEach(icon => {
-                if (!icon.querySelector('svg')) {
-                    lucide.createIcons();
-                }
-            });
+            // Una sola llamada dibuja todos los íconos (una por ícono congelaba la ventana)
+            lucide.createIcons();
         });
     }
     
