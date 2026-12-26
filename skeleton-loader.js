@@ -84,18 +84,6 @@ function createListSkeleton(count = 4) {
     return `<div>${cards}</div>`;
 }
 
-function createKanbanSkeleton(cardsPerColumn = 3) {
-    const cards = Array.from({ length: cardsPerColumn }).map(() => `
-        <div class="app-skeleton-card">
-            <div class="app-skeleton app-skeleton-line app-skeleton-line-medium"></div>
-            <div class="app-skeleton app-skeleton-line app-skeleton-line-long"></div>
-            <div class="app-skeleton app-skeleton-line app-skeleton-line-short"></div>
-        </div>
-    `).join('');
-
-    return `<div class="app-skeleton-column">${cards}</div>`;
-}
-
 function createInlineSkeleton(lines = 2) {
     const items = Array.from({ length: lines }).map((_, index) => {
         const widthClass = index % 2 === 0 ? 'app-skeleton-line-long' : 'app-skeleton-line-medium';
@@ -105,25 +93,8 @@ function createInlineSkeleton(lines = 2) {
     return `<div class="app-skeleton-container">${items}</div>`;
 }
 
-function createPersonMetricsSkeleton(count = 6) {
-    const items = Array.from({ length: count }).map(() => `
-        <div class="person-metric-item app-metric-skeleton-item" aria-hidden="true">
-            <div class="person-metric-chart app-metric-skeleton-donut app-skeleton">
-                <div class="app-metric-skeleton-center">
-                    <div class="app-metric-skeleton-center-dot"></div>
-                </div>
-            </div>
-            <div class="person-metric-name app-skeleton app-metric-skeleton-name"></div>
-        </div>
-    `).join('');
-
-    return items;
-}
-
 module.exports = {
     createLoadingController,
     createListSkeleton,
-    createKanbanSkeleton,
-    createInlineSkeleton,
-    createPersonMetricsSkeleton
+    createInlineSkeleton
 };
