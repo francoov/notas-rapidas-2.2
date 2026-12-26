@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vista semanal</title>
+    <link rel="stylesheet" href="weekly-styles.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+    <div class="weekly-container">
+        <div class="weekly-header">
+            <button id="prevWeekBtn" class="nav-btn" title="Semana anterior"><i data-lucide="chevron-left"></i></button>
+            <button id="todayBtn" class="today-btn" title="Ir a esta semana">Hoy</button>
+            <button id="nextWeekBtn" class="nav-btn" title="Semana siguiente"><i data-lucide="chevron-right"></i></button>
+            <h1 id="weekLabel"></h1>
+            <div class="header-actions">
+                <button id="notesListBtn" class="icon-btn" title="Lista de notas"><i data-lucide="list"></i></button>
+                <button id="kanbanBtn" class="icon-btn" title="Tablero Kanban"><i data-lucide="layout-grid"></i></button>
+            </div>
+        </div>
+        <div class="weekly-grid" id="weeklyGrid"></div>
+    </div>
+
+    <script src="weekly-renderer.js"></script>
+</body>
+</html>

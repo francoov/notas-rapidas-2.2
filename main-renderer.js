@@ -138,9 +138,7 @@ function initRecommendationIcons(container) {
     const rec = container.querySelector('.note-item-recommendation');
     if (rec && typeof lucide !== 'undefined') {
         requestAnimationFrame(() => {
-            rec.querySelectorAll('[data-lucide]').forEach(el => {
-                if (!el.querySelector('svg')) lucide.createIcons();
-            });
+            lucide.createIcons();
         });
     }
 }
@@ -212,17 +210,17 @@ function formatDate(dateString) {
 function getPlainText(content) {
     if (!content) return '';
     
-    // Si hay bloques, obtener contenido de todos los bloques
-    if (Array.isArray(content) && content.length > 0) {
-        const blocksWithContent = content.filter(block => block && block.content && block.content.trim());
-        if (blocksWithContent.length > 0) {
-            const texts = blocksWithContent.map(block => {
+    // Si hay bloques, obtener contenido de todos los bloques (las líneas separadoras no tienen texto).
+    // Nunca tratar el arreglo como HTML: daría "[object Object]".
+    if (Array.isArray(content)) {
+        const texts = content
+            .filter(block => block && block.type !== 'divider' && block.content && block.content.trim())
+            .map(block => {
                 const div = document.createElement('div');
                 div.innerHTML = block.content;
                 return div.textContent || div.innerText || '';
             });
-            return texts.join(' ').trim();
-        }
+        return texts.join(' ').trim();
     }
     
     // Fallback: tratar como HTML
@@ -267,6 +265,11 @@ async function generateSummary(content, note) {
         note.summary = cachedSummary;
         note.contentHash = contentHash;
         return { text: cachedSummary, isEmpty: false };
+    }
+    
+    // Sin clave de API no se consulta nada: la lista se muestra de inmediato con las primeras palabras
+    if (!process.env.OPENAI_API_KEY) {
+        return { text: limitedText.split(' ').slice(0, 5).join(' ') || 'Sin resumen', isEmpty: false };
     }
     
     try {
@@ -353,8 +356,8 @@ async function renderNotes() {
     const searchInput = document.getElementById('searchInput');
     const searchQuery = searchInput ? searchInput.value.trim() : '';
     
-    // Calcular hash del estado actual
-    const currentHash = getNotesHash();
+    // Calcular hash del estado actual (incluye la búsqueda: al filtrar cambia lo que se ve, no las notas)
+    const currentHash = `${searchQuery}|${getNotesHash()}`;
     
     // Si no hay cambios reales y ya hay contenido renderizado, no re-renderizar
     if (currentHash === lastNotesHash && notesList.innerHTML.trim() !== '') {
@@ -442,12 +445,8 @@ async function renderNotes() {
         // Inicializar iconos de Lucide solo una vez después de renderizar
         if (typeof lucide !== 'undefined') {
             requestAnimationFrame(() => {
-                const icons = notesList.querySelectorAll('[data-lucide]');
-                icons.forEach(icon => {
-                    if (!icon.querySelector('svg')) {
-                        lucide.createIcons();
-                    }
-                });
+                // Una sola llamada dibuja todos los íconos (una por ícono congelaba la ventana)
+                lucide.createIcons();
             });
         }
     } finally {
@@ -676,6 +675,11 @@ document.getElementById('optionsBtn').addEventListener('click', (e) => {
 document.getElementById('kanbanMenuBtn').addEventListener('click', () => {
     closeOptionsMenu();
     ipcRenderer.send('open-kanban');
+});
+
+document.getElementById('weeklyMenuBtn').addEventListener('click', () => {
+    closeOptionsMenu();
+    ipcRenderer.send('open-weekly');
 });
 
 document.getElementById('closedNotesMenuBtn').addEventListener('click', () => {

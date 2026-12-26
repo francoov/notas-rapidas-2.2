@@ -1,0 +1,280 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #333333;
+    color: #e0e0e0;
+    height: 100vh;
+    overflow: hidden;
+}
+
+.weekly-container {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+
+.weekly-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    background: #1e1e1e;
+    border-bottom: 1px solid #141414;
+    flex-shrink: 0;
+}
+
+.weekly-header h1 {
+    font-size: 15px;
+    font-weight: 600;
+    margin-left: 8px;
+}
+
+.nav-btn,
+.today-btn {
+    background: transparent;
+    border: 1px solid #555;
+    color: #e0e0e0;
+    border-radius: 4px;
+    cursor: pointer;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.nav-btn {
+    width: 28px;
+}
+
+.nav-btn svg {
+    width: 16px;
+    height: 16px;
+}
+
+.header-actions {
+    margin-left: auto;
+    display: flex;
+    gap: 4px;
+}
+
+.icon-btn {
+    background: transparent;
+    border: none;
+    width: 30px;
+    height: 30px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    color: #dddddd;
+}
+
+.icon-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
+.icon-btn:hover {
+    background: #444;
+}
+
+.today-btn {
+    padding: 0 10px;
+    font-size: 13px;
+}
+
+.nav-btn:hover,
+.today-btn:hover {
+    background: #444;
+}
+
+/* Las 5 notas pegadas una al lado de la otra */
+.weekly-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    min-height: 0;
+}
+
+.day-column {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-right: 1px solid #141414;
+}
+
+.day-column:last-child {
+    border-right: none;
+}
+
+.day-header {
+    container-type: inline-size;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 6px 12px;
+    background: #86d135;
+    color: #333;
+    flex-shrink: 0;
+}
+
+.day-name {
+    font-weight: 700;
+    font-size: 13px;
+}
+
+.day-date {
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Abrir la nota del día en su propia ventana */
+.open-day-btn {
+    order: 1; /* siempre al extremo derecho, después de "HOY" */
+    margin: -3px -6px -3px auto;
+    align-self: center;
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: inherit;
+    cursor: pointer;
+}
+
+.open-day-btn[hidden] {
+    display: none;
+}
+
+.open-day-btn svg {
+    width: 14px;
+    height: 14px;
+}
+
+.open-day-btn:hover,
+.open-day-btn:focus-visible {
+    background: rgba(0, 0, 0, 0.2);
+}
+
+.day-column.is-today .open-day-btn {
+    margin-left: 0;
+}
+
+/* Día actual: barra verde oscuro del mismo alto que las demás, con la etiqueta "HOY" a la derecha */
+.day-column.is-today .day-header {
+    background: #3f6b12;
+    color: #fff;
+}
+
+.day-column.is-today .day-header::after {
+    content: 'HOY';
+    margin-left: auto;
+    align-self: center;
+    flex-shrink: 0;
+    padding: 0 8px;
+    border-radius: 8px;
+    background: #86d135;
+    color: #333;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    letter-spacing: 0.5px;
+}
+
+/* Columna angosta: el color ya marca el día, se deja el espacio para la fecha y el botón */
+@container (max-width: 200px) {
+    .day-column.is-today .day-header::after {
+        display: none;
+    }
+
+    .day-column.is-today .open-day-btn {
+        margin-left: auto;
+    }
+}
+
+.day-body {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+}
+
+.day-body iframe {
+    border: none;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.day-empty {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.create-day-btn {
+    background: transparent;
+    border: 1px dashed #666;
+    color: #aaa;
+    border-radius: 6px;
+    padding: 10px 14px;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.create-day-btn:hover {
+    border-color: #86d135;
+    color: #86d135;
+}
+
+/* Borde arrastrable entre días: zona de agarre más ancha que la línea visible */
+.column-resizer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: -5px;
+    width: 8px;
+    z-index: 5;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+.column-resizer::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 2px;
+    width: 3px;
+    background: transparent;
+    transition: background 0.15s;
+}
+
+.column-resizer:hover::after,
+.column-resizer.active::after {
+    background: #a5e85a;
+}
+
+/* Durante el arrastre las notas no deben capturar el mouse */
+body.is-resizing {
+    cursor: col-resize;
+    user-select: none;
+}
+
+body.is-resizing iframe {
+    pointer-events: none;
+}

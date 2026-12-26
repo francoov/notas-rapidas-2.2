@@ -200,6 +200,14 @@ function updateUndoRedoButtons() {
     if (redoBtn) redoBtn.disabled = redoStack.length === 0;
 }
 
+// Modo incrustado (vista semanal): la nota se muestra dentro de otra ventana
+const IS_EMBEDDED = new URLSearchParams(window.location.search).get('embedded') === '1';
+if (IS_EMBEDDED) {
+    document.documentElement.classList.add('embedded');
+    // Permite a la vista semanal saber si la nota cambió en otra ventana
+    window.__getNoteUpdatedAt = () => (noteData && noteData.updatedAt) || null;
+}
+
 // Obtener ID de la nota desde la URL
 function getNoteId() {
     const urlParams = new URLSearchParams(window.location.search);
@@ -321,11 +329,23 @@ function createBlockElement(content, blockData) {
         }
     }
     
+    // Bloque separador (línea horizontal): no editable ni con estados, pero enfocable para borrarlo
+    const isDivider = !!(blockData && blockData.type === 'divider');
+    if (isDivider) {
+        block.classList.add('block-divider');
+    }
+
     // Crear contenedor de contenido
     const contentDiv = document.createElement('div');
     contentDiv.className = 'block-content';
-    contentDiv.contentEditable = 'true';
-    contentDiv.innerHTML = content || '';
+    if (isDivider) {
+        contentDiv.contentEditable = 'false';
+        contentDiv.tabIndex = 0;
+        contentDiv.title = 'Línea separadora (Supr o Retroceso para quitarla)';
+    } else {
+        contentDiv.contentEditable = 'true';
+        contentDiv.innerHTML = content || '';
+    }
     block.appendChild(contentDiv);
     
     // Crear contenedor de chips
@@ -338,9 +358,25 @@ function createBlockElement(content, blockData) {
     handle.className = 'block-handle';
     handle.innerHTML = '<div class="handle-dots">⋮⋮</div>';
     block.appendChild(handle);
+
+    // La línea separadora solo tiene una acción: eliminarla
+    if (isDivider) {
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'divider-delete-btn';
+        deleteBtn.title = 'Eliminar línea';
+        deleteBtn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+        deleteBtn.addEventListener('mousedown', (e) => e.preventDefault());
+        deleteBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            removeDividerBlock(block, 'next');
+        });
+        block.appendChild(deleteBtn);
+    }
     
     // Actualizar chips si hay metadatos
-    if (blockData && (blockData.status || blockData.priority)) {
+    if (!isDivider && blockData && (blockData.status || blockData.priority)) {
         updateBlockChips(block, blockData);
     }
     
@@ -745,82 +781,25 @@ function setupBlockHandles() {
                         return;
                     }
                     
-                    // Detectar guión (-) al inicio de la línea para convertir a lista automáticamente
-                    if (text.length > 0 && text[cursorPosition - 1] === '-') {
-                        // Verificar si el guión está al inicio de la línea o del bloque
-                        const textBeforeCursor = text.substring(0, cursorPosition);
-                        const lines = textBeforeCursor.split('\n');
-                        const currentLine = lines[lines.length - 1];
-                        
-                        // Si el guión está al inicio (solo espacios antes, si los hay, o está al inicio del bloque)
-                        const isAtStart = currentLine.trim() === '-' || 
-                                        currentLine.match(/^\s*-\s*$/) || 
-                                        (cursorPosition === 1 && text[0] === '-');
-                        
-                        if (isAtStart) {
-                            // Eliminar el guión
-                            const textAfterCursor = text.substring(cursorPosition);
-                            const textBeforeMinus = textBeforeCursor.substring(0, textBeforeCursor.length - 1);
-                            
-                            // Reemplazar el contenido sin el guión
-                            contentDiv.textContent = textBeforeMinus + textAfterCursor;
-                            
-                            // Restaurar la posición del cursor y aplicar formato de lista
+                    // Guión + espacio al inicio de la línea: convertir a lista (el guión solo queda como texto)
+                    const caretNode = range.startContainer;
+                    if (range.collapsed && caretNode.nodeType === Node.TEXT_NODE && cursorPosition >= 2 &&
+                        !contentDiv.querySelector('li')) {
+                        const beforeCaret = range.cloneRange();
+                        beforeCaret.selectNodeContents(contentDiv);
+                        beforeCaret.setEnd(caretNode, cursorPosition);
+                        const currentLine = beforeCaret.toString().split('\n').pop();
+                        // El navegador puede insertar el espacio como \u00a0
+                        if (/^[ \u00a0]*-[ \u00a0]$/.test(currentLine)) {
+                            // Quitar solo "- " para conservar el formato del resto del texto
+                            caretNode.deleteData(cursorPosition - 2, 2);
                             setTimeout(() => {
-                                contentDiv.focus(); // Asegurar foco
-                                const range = document.createRange();
-                                const sel = window.getSelection();
-                                
-                                // Nueva posición del cursor (después de eliminar el guión)
-                                const newCursorPosition = Math.max(0, cursorPosition - 1);
-                                
-                                // Seleccionar todo el contenido del bloque para aplicar la lista
-                                range.selectNodeContents(contentDiv);
-                                range.collapse(false);
-                                sel.removeAllRanges();
-                                sel.addRange(range);
-                                
-                                // Aplicar formato de lista
+                                contentDiv.focus();
                                 document.execCommand('insertUnorderedList', false, null);
-                                
-                                // Actualizar estado del toolbar
                                 updateToolbarState();
-                                
-                                // Mover cursor a la posición correcta dentro del <li>
-                                setTimeout(() => {
-                                    contentDiv.focus(); // Asegurar foco
-                                    const newSel = window.getSelection();
-                                    if (newSel.rangeCount > 0) {
-                                        const newRange = newSel.getRangeAt(0);
-                                        
-                                        // Encontrar el <li> actual
-                                        let liElement = newRange.commonAncestorContainer;
-                                        if (liElement.nodeType !== Node.ELEMENT_NODE) {
-                                            liElement = liElement.parentElement;
-                                        }
-                                        while (liElement && liElement.tagName !== 'LI' && liElement !== contentDiv) {
-                                            liElement = liElement.parentElement;
-                                        }
-                                        
-                                        if (liElement && liElement.tagName === 'LI') {
-                                            // Mover cursor al inicio del contenido del <li>
-                                            const range2 = document.createRange();
-                                            range2.selectNodeContents(liElement);
-                                            range2.collapse(true);
-                                            newSel.removeAllRanges();
-                                            newSel.addRange(range2);
-                                        } else {
-                                            // Si no hay <li>, mover al inicio del bloque
-                                            const range2 = document.createRange();
-                                            range2.setStart(contentDiv, 0);
-                                            range2.collapse(true);
-                                            newSel.removeAllRanges();
-                                            newSel.addRange(range2);
-                                        }
-                                    }
-                                }, 10);
+                                saveBlockContent(block);
+                                saveNote();
                             }, 0);
-                            
                             return;
                         }
                     }
@@ -948,23 +927,25 @@ function setupBlockHandles() {
                     }
                 }
                 
-                // Backspace al inicio de un bullet que solo tiene espacios: quitar el bullet (no obligar a borrar espacio por espacio)
-                if (e.key === 'Backspace' && !e.shiftKey && hasListFormat(contentDiv)) {
-                    const rawContent = contentDiv.textContent || '';
-                    const onlySpaces = rawContent.trim() === '' && rawContent.length > 0;
-                    const cursorAtStart = getCaretCharacterOffsetWithin(contentDiv) === 0;
-                    if (onlySpaces && cursorAtStart) {
+                // Backspace al inicio de un bullet: quitar el bullet y conservar el texto
+                if (e.key === 'Backspace' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && hasListFormat(contentDiv)) {
+                    const hasText = (contentDiv.textContent || '').length > 0;
+                    const selection = window.getSelection();
+                    const caretNode = selection.rangeCount > 0 && selection.isCollapsed ? selection.getRangeAt(0).startContainer : null;
+                    const caretElement = caretNode && (caretNode.nodeType === Node.ELEMENT_NODE ? caretNode : caretNode.parentElement);
+                    const caretLi = caretElement ? caretElement.closest('li') : null;
+                    // En los demás ítems de la misma lista, el navegador los une con el anterior
+                    const inFirstItem = !!caretNode && contentDiv.contains(caretNode) &&
+                        (!caretLi || caretLi === contentDiv.querySelector('li'));
+                    if (hasText && inFirstItem && isCaretAtBlockStart(contentDiv)) {
                         e.preventDefault();
                         e.stopPropagation();
-                        const selection = window.getSelection();
-                        const range = document.createRange();
-                        range.selectNodeContents(contentDiv);
-                        selection.removeAllRanges();
-                        selection.addRange(range);
+                        e.stopImmediatePropagation();
+                        pushUndoState({ persist: false });
                         document.execCommand('insertUnorderedList', false, null);
-                        selection.removeAllRanges();
                         contentDiv.focus();
                         setCaretPosition(contentDiv, 0);
+                        updateToolbarState();
                         saveBlockContent(block);
                         saveNote();
                         return false;
@@ -1278,6 +1259,8 @@ function setupBlockHandles() {
 
 // Abrir menú del handle
 function openHandleMenu(blockElement, handle) {
+    // Las líneas separadoras no tienen estado, prioridad, persona ni etiqueta
+    if (blockElement && blockElement.classList.contains('block-divider')) return;
     const menu = document.getElementById('handleMenu');
     if (!menu) {
         console.error('Menú handleMenu no encontrado');
@@ -3873,8 +3856,12 @@ ipcRenderer.on('note-data-updated', (event, updatedNoteData) => {
             if (!noteData.blocks) {
                 noteData.blocks = [];
             }
+            // El título también: saveNote() lo lee del campo y si no, restauraría el anterior
+            document.getElementById('noteTitle').value = noteData.title || '';
             // Re-renderizar el contenido para reflejar los cambios
-            renderContent();
+            renderContentKeepingScroll();
+            // Lo recibido ya está guardado: no volver a guardarlo al cerrar
+            lastPersistedSignature = buildPersistedSignature(noteData);
         } else if (!contentChanged || incomingIsStale) {
             // Solo actualizar el objeto noteData sin re-renderizar (evita reemplazar DOM y perder foco)
             noteData = { ...updatedNoteData };
@@ -3980,6 +3967,284 @@ function initPasteHandler() {
 }
 initBeforeInputUndo();
 initPasteHandler();
+
+// ——— Líneas separadoras: escribir "..." y presionar Enter convierte el bloque en una línea ———
+// 3 o más puntos (el carácter "…" cuenta como tres)
+function isDividerTrigger(text) {
+    return /^\.{3,}$/.test(String(text || '').trim().replace(/…/g, '...'));
+}
+
+function emptyBlockData() {
+    const now = new Date().toISOString();
+    return { content: '', status: '', priority: '', assignedPerson: null, tag: null, blockUpdatedAt: now, createdAt: now };
+}
+
+function focusBlockAt(index, atEnd = true) {
+    const blocks = document.querySelectorAll('#noteContent .content-block');
+    const target = blocks[Math.max(0, Math.min(index, blocks.length - 1))];
+    if (!target) return;
+    const contentDiv = target.querySelector('.block-content');
+    if (!contentDiv) return;
+    contentDiv.focus();
+    if (contentDiv.isContentEditable) {
+        const range = document.createRange();
+        range.selectNodeContents(contentDiv);
+        range.collapse(!atEnd);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+    }
+}
+
+// Volver a dibujar los bloques sin perder la posición del scroll
+function renderContentKeepingScroll() {
+    const noteContent = document.getElementById('noteContent');
+    const scrollTop = noteContent.scrollTop;
+    renderContent();
+    noteContent.scrollTop = scrollTop;
+}
+
+// Contenido entre el cursor y el inicio (o el final) del bloque; null si no hay un cursor simple ahí
+function getContentBesideCaret(contentDiv, side) {
+    const selection = window.getSelection();
+    if (!selection.rangeCount || !selection.isCollapsed) return null;
+    const caret = selection.getRangeAt(0);
+    if (!contentDiv.contains(caret.startContainer)) return null;
+    const range = document.createRange();
+    range.selectNodeContents(contentDiv);
+    if (side === 'before') range.setEnd(caret.startContainer, caret.startOffset);
+    else range.setStart(caret.startContainer, caret.startOffset);
+    return range.cloneContents();
+}
+
+function isCaretAtBlockStart(contentDiv) {
+    const before = getContentBesideCaret(contentDiv, 'before');
+    return !!before && before.textContent === '' && !before.querySelector('br');
+}
+
+function isCaretAtBlockEnd(contentDiv) {
+    const after = getContentBesideCaret(contentDiv, 'after');
+    // Se permite un <br> final: el navegador lo usa de relleno
+    return !!after && after.textContent === '' && after.querySelectorAll('br').length <= 1 &&
+        after.querySelectorAll('li').length <= 1;
+}
+
+// Agregar el HTML de un bloque al final de otro; si el de arriba termina en viñeta, el texto sigue en ella
+function joinBlockHtml(previousHtml, currentHtml) {
+    const previous = document.createElement('div');
+    previous.innerHTML = previousHtml || '';
+    const current = document.createElement('div');
+    current.innerHTML = currentHtml || '';
+
+    const isList = (node) => !!node && (node.nodeName === 'UL' || node.nodeName === 'OL');
+    let target = previous;
+    while (isList(target.lastChild) || (isList(target) && target.lastChild)) {
+        target = target.lastChild;
+    }
+    if (target.lastChild && target.lastChild.nodeName === 'BR') target.lastChild.remove();
+
+    while (current.firstChild && !isList(current.firstChild)) target.appendChild(current.firstChild);
+    while (current.firstChild) previous.appendChild(current.firstChild);
+    return previous.innerHTML;
+}
+
+// Unir el bloque `index` con el de arriba, como al borrar un salto de línea
+function mergeBlockWithPrevious(index) {
+    if (index <= 0 || !noteData.blocks[index]) return;
+    pushUndoState({ persist: false });
+    const previous = noteData.blocks[index - 1];
+    const current = noteData.blocks[index];
+    const textLength = (block) => {
+        const div = document.createElement('div');
+        div.innerHTML = block.content || '';
+        return div.textContent.length;
+    };
+
+    let caretOffset = 0;
+    if (previous.type === 'divider' || textLength(previous) === 0) {
+        // Arriba hay una línea separadora o un bloque vacío: se quita y el actual ocupa su lugar
+        noteData.blocks.splice(index - 1, 1);
+    } else {
+        caretOffset = textLength(previous);
+        if (textLength(current) > 0) {
+            previous.content = joinBlockHtml(previous.content, current.content);
+            previous.blockUpdatedAt = new Date().toISOString();
+            // Se mantienen los estados del bloque de arriba; los que le falten se toman del de abajo
+            ['status', 'priority', 'assignedPerson', 'tag', 'marked'].forEach((field) => {
+                if (!previous[field] && current[field]) previous[field] = current[field];
+            });
+        }
+        noteData.blocks.splice(index, 1);
+    }
+
+    renderContentKeepingScroll();
+    saveNote();
+    const target = document.querySelectorAll('#noteContent .content-block')[index - 1];
+    const targetContent = target && target.querySelector('.block-content');
+    if (targetContent) {
+        targetContent.focus();
+        setCaretPosition(targetContent, caretOffset);
+    }
+}
+
+// Dividir el bloque en el cursor: lo que está después baja a un bloque nuevo
+function splitBlockAtCaret(block, contentDiv) {
+    const index = getBlockIndexFromElement(block);
+    const selection = window.getSelection();
+    if (index < 0 || !selection.rangeCount) return;
+    pushUndoState({ persist: false });
+
+    // Si había texto seleccionado, Enter lo reemplaza
+    const range = selection.getRangeAt(0);
+    range.deleteContents();
+    range.setEnd(contentDiv, contentDiv.childNodes.length);
+    const below = document.createElement('div');
+    below.appendChild(range.extractContents());
+
+    [contentDiv, below].forEach((part) => {
+        // El corte puede dejar etiquetas de formato vacías
+        [...part.querySelectorAll('b, strong, i, em, u, s, strike, span, font, a')].reverse().forEach((el) => {
+            if (el.textContent === '' && !el.querySelector('br')) el.remove();
+        });
+        // Una viñeta vacía necesita un <br> para poder escribir en ella
+        part.querySelectorAll('li').forEach((li) => {
+            if (li.textContent === '' && !li.querySelector('br')) li.innerHTML = '<br>';
+        });
+    });
+    if (contentDiv.lastChild && contentDiv.lastChild.nodeName === 'BR') contentDiv.lastChild.remove();
+
+    const current = noteData.blocks[index];
+    const added = emptyBlockData();
+    if (contentDiv.textContent === '' && below.textContent !== '') {
+        // Cursor al inicio: se abre un bloque vacío arriba y el texto baja con sus estados
+        added.content = contentDiv.innerHTML;
+        current.content = below.innerHTML;
+        noteData.blocks.splice(index, 0, added);
+    } else {
+        added.content = below.innerHTML;
+        current.content = contentDiv.innerHTML;
+        current.blockUpdatedAt = added.blockUpdatedAt;
+        noteData.blocks.splice(index + 1, 0, added);
+    }
+
+    renderContentKeepingScroll();
+    saveNote();
+    focusBlockAt(index + 1, false);
+    const target = document.activeElement;
+    const caret = document.createRange();
+    caret.setStart(target.querySelector('li') || target, 0);
+    caret.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(caret);
+}
+
+function convertBlockToDivider(block) {
+    pushUndoState({ persist: false });
+    const index = getBlockIndexFromElement(block);
+    if (index < 0 || !noteData.blocks[index]) return;
+    const now = new Date().toISOString();
+    noteData.blocks[index] = { type: 'divider', content: '', status: '', priority: '', assignedPerson: null, tag: null, marked: false, blockUpdatedAt: now, createdAt: noteData.blocks[index].createdAt || now };
+    // Siempre dejar un bloque de texto después de la línea para seguir escribiendo
+    noteData.blocks.splice(index + 1, 0, emptyBlockData());
+    renderContentKeepingScroll();
+    saveNote();
+    focusBlockAt(index + 1, false);
+}
+
+function removeDividerBlock(block, focusDirection) {
+    const index = getBlockIndexFromElement(block);
+    if (index < 0) return;
+    pushUndoState({ persist: false });
+    noteData.blocks.splice(index, 1);
+    renderContentKeepingScroll(); // si no quedan bloques, renderContent crea uno vacío
+    saveNote();
+    focusBlockAt(focusDirection === 'next' ? index : index - 1);
+}
+
+function insertTextBlockAfter(block) {
+    const index = getBlockIndexFromElement(block);
+    if (index < 0) return;
+    pushUndoState({ persist: false });
+    noteData.blocks.splice(index + 1, 0, emptyBlockData());
+    renderContentKeepingScroll();
+    saveNote();
+    focusBlockAt(index + 1, false);
+}
+
+// Se registra en captura sobre el documento para adelantarse a los manejadores de cada bloque
+document.addEventListener('keydown', (e) => {
+    const contentDiv = e.target && e.target.closest ? e.target.closest('.block-content') : null;
+    if (!contentDiv) return;
+    const block = contentDiv.closest('.content-block');
+    if (!block) return;
+
+    // Teclas sobre una línea separadora enfocada
+    if (block.classList.contains('block-divider')) {
+        const nav = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            removeDividerBlock(block, e.key === 'Delete' ? 'next' : 'prev');
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            insertTextBlockAfter(block);
+        } else if (nav[e.key]) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            const index = getBlockIndexFromElement(block);
+            focusBlockAt(index + nav[e.key], nav[e.key] < 0);
+        }
+        return;
+    }
+
+    // Retroceso al inicio de un bloque lo une con el de arriba; Supr al final lo une con el de abajo
+    if ((e.key === 'Backspace' || e.key === 'Delete') && !e.isComposing && selectedBlocks.size === 0 &&
+        !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        const index = getBlockIndexFromElement(block);
+        const hasText = (contentDiv.textContent || '') !== '';
+        if (e.key === 'Backspace') {
+            // Una viñeta con texto primero pierde el punto (lo maneja el bloque)
+            const startsWithList = !!contentDiv.firstChild && /^(UL|OL)$/.test(contentDiv.firstChild.nodeName);
+            if (index > 0 && !(hasText && startsWithList) && isCaretAtBlockStart(contentDiv)) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                mergeBlockWithPrevious(index);
+            }
+        } else if (index < noteData.blocks.length - 1 && isCaretAtBlockEnd(contentDiv)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            const next = document.querySelectorAll('#noteContent .content-block')[index + 1];
+            if (next && next.classList.contains('block-divider')) {
+                const caretOffset = getCaretCharacterOffsetWithin(contentDiv);
+                removeDividerBlock(next, 'prev');
+                const same = document.querySelectorAll('#noteContent .content-block')[index];
+                setCaretPosition(same.querySelector('.block-content'), caretOffset);
+            } else {
+                mergeBlockWithPrevious(index + 1);
+            }
+        }
+        return;
+    }
+
+    // "..." + Enter en un bloque de texto => línea separadora
+    if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        if (isDividerTrigger(contentDiv.textContent)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            convertBlockToDivider(block);
+        } else if (!e.isComposing && selectedBlocks.size === 0) {
+            // Con texto después del cursor (o seleccionado) se divide; al final del bloque se crea uno vacío como siempre
+            const selection = window.getSelection();
+            const inBlock = selection.rangeCount > 0 && contentDiv.contains(selection.getRangeAt(0).commonAncestorContainer);
+            if (inBlock && !isCaretAtBlockEnd(contentDiv)) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                splitBlockAtCaret(block, contentDiv);
+            }
+        }
+    }
+}, true);
 
 // Guardar al cerrar la ventana (no guardar si estamos eliminando la nota: saveNote() la volvería a insertar)
 window.addEventListener('beforeunload', () => {

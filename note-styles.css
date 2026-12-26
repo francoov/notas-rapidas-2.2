@@ -48,6 +48,12 @@ body {
     cursor: move;
 }
 
+/* Modo incrustado (vista semanal): sin barra de ventana ni título (la fecha va en la columna) */
+html.embedded .note-header-toolbar,
+html.embedded .note-header-title-row {
+    display: none;
+}
+
 .note-header-title-row {
     display: flex;
     align-items: center;
@@ -1757,4 +1763,130 @@ body.shift-pressed .content-block * {
 .tag-select-empty-hint {
     font-size: 10px;
     color: #666666;
+}
+
+/* ——— Vista semanal (modo incrustado): más compacto, estados bajo el texto y separador entre bloques ——— */
+html.embedded .note-content {
+    padding: 6px 6px 6px 0;
+}
+
+html.embedded .content-block {
+    flex-wrap: wrap;
+    gap: 2px 0;
+    margin-bottom: 0;
+    padding: 5px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+html.embedded .content-block:last-child {
+    border-bottom: none;
+}
+
+html.embedded .block-handle {
+    width: 18px;
+    top: 7px;
+}
+
+html.embedded .block-content {
+    flex: 1 1 100%;
+    padding-left: 20px;
+}
+
+html.embedded .block-chips {
+    flex-basis: 100%;
+    margin-left: 0;
+    padding: 0 0 0 20px;
+}
+
+html.embedded .block-chips:empty {
+    display: none;
+}
+
+/* ——— Línea separadora ("..." + Enter): sin handle ni estados, solo botón de eliminar ——— */
+.content-block.block-divider {
+    padding: 4px 0;
+    min-height: 0;
+    cursor: default;
+    overflow: hidden; /* sin barra de scroll */
+    align-items: center;
+}
+
+.content-block.block-divider:hover {
+    background: transparent;
+}
+
+.content-block.block-divider .block-handle,
+.content-block.block-divider:focus-within .block-handle,
+.content-block.block-divider .block-chips {
+    display: none !important;
+}
+
+.divider-delete-btn {
+    /* En el lugar de los puntitos (⋮⋮), a la izquierda; visible solo al pasar el mouse o con foco */
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    visibility: hidden;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 18px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: #888888;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+}
+
+.content-block.block-divider:hover .divider-delete-btn,
+.content-block.block-divider:focus-within .divider-delete-btn {
+    visibility: visible;
+}
+
+.divider-delete-btn:hover {
+    background: rgba(244, 67, 54, 0.15);
+    color: #f44336;
+}
+
+.block-divider .block-content {
+    display: flex;
+    align-items: center;
+    min-height: 14px;
+    cursor: pointer;
+    border-radius: 3px;
+}
+
+.block-divider .block-content::before {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: #5c5c5c;
+}
+
+.block-divider .block-content:focus::before {
+    background: #86d135;
+}
+
+html.embedded .content-block.block-divider {
+    border-bottom: none;
+}
+
+html.embedded .content-block:has(+ .block-divider) {
+    border-bottom: none;
+}
+
+html.embedded .content-block.block-divider {
+    flex-wrap: nowrap;
+}
+
+html.embedded .content-block.block-divider .block-content {
+    flex: 1 1 auto;
+}
+
+html.embedded .divider-delete-btn {
+    width: 18px;
 }
