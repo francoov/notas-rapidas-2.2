@@ -1,5 +1,7 @@
 const { ipcRenderer } = require('electron');
 require('./data-store');
+const { ensureNotesHaveBlockIds } = require('./block-ids');
+const { toDateTitle, findNoteForTitle, addNoteWithTitle } = require('./day-notes');
 
 // Vista semanal: muestra lado a lado las notas del día (título DD-MM-AAAA) de lunes a viernes.
 // Cada columna incrusta el mismo editor de nota (note.html), así que se escribe igual que siempre.
@@ -19,13 +21,6 @@ function readNotes() {
     }
 }
 
-// Mismo formato que usa la lista para la "nota del día"
-function toDateTitle(d) {
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    return `${day}-${month}-${d.getFullYear()}`;
-}
-
 function getWeekDays(offset) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -39,28 +34,11 @@ function getWeekDays(offset) {
     });
 }
 
-// Buscar la nota de un día por su título; se prefiere una nota activa si hay más de una
-function findNoteForTitle(notes, title) {
-    const matches = notes.filter(n => (n.title || '').trim() === title);
-    if (matches.length === 0) return null;
-    return matches.find(n => !(n.status === 'closed' || n.isClosed)) || matches[0];
-}
-
 function createNoteForTitle(title) {
     const notes = readNotes();
     const existing = findNoteForTitle(notes, title);
     if (existing) return existing.id;
-    const now = new Date().toISOString();
-    const newNote = {
-        id: Date.now().toString(),
-        title,
-        blocks: [],
-        createdAt: now,
-        updatedAt: now,
-        status: 'active',
-        isClosed: false
-    };
-    notes.push(newNote);
+    const newNote = addNoteWithTitle(notes, title);
     localStorage.setItem('notes', JSON.stringify(notes));
     ipcRenderer.send('note-updated', newNote);
     return newNote.id;
@@ -277,6 +255,14 @@ window.addEventListener('focus', () => {
     reloadStaleFrames();
 });
 
+// Notas guardadas antes de que los bloques tuvieran identificador: se completan al iniciar,
+// antes de abrir ningún editor
+function addMissingBlockIds() {
+    const notes = readNotes();
+    if (ensureNotesHaveBlockIds(notes)) localStorage.setItem('notes', JSON.stringify(notes));
+}
+
+addMissingBlockIds();
 applyColumnWeights();
 renderWeek();
 if (typeof lucide !== 'undefined') {

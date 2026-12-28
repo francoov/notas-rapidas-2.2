@@ -373,7 +373,7 @@ ipcMain.on('open-closed-notes', (event) => {
   });
 });
 
-ipcMain.on('open-note-from-kanban', (event, noteId, blockIndex) => {
+ipcMain.on('open-note-from-kanban', (event, noteId, blockId) => {
   // Abrir la nota y enfocar el bloque específico
   if (!noteWindows.has(noteId)) {
     createNoteWindow(noteId);
@@ -383,7 +383,7 @@ ipcMain.on('open-note-from-kanban', (event, noteId, blockIndex) => {
       newWindow.webContents.once('did-finish-load', () => {
         // Esperar un poco más para asegurar que el contenido esté renderizado
         setTimeout(() => {
-          newWindow.webContents.send('focus-block', parseInt(blockIndex, 10));
+          newWindow.webContents.send('focus-block', blockId);
         }, 1000);
       });
     }
@@ -395,7 +395,7 @@ ipcMain.on('open-note-from-kanban', (event, noteId, blockIndex) => {
         window.focus();
       }
       // Enviar mensaje a la ventana de la nota para enfocar el bloque sin delay
-      window.webContents.send('focus-block', parseInt(blockIndex, 10));
+      window.webContents.send('focus-block', blockId);
     }
   }
 });

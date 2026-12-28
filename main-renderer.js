@@ -1,5 +1,6 @@
 const { ipcRenderer } = require('electron');
 require('./data-store');
+const { ensureNotesHaveBlockIds } = require('./block-ids');
 const {
     createLoadingController,
     createListSkeleton
@@ -734,6 +735,7 @@ async function importData() {
         }
         const confirmed = await showConfirm('Importar datos', 'Se reemplazarán todos los datos actuales con los del archivo. ¿Continuar?');
         if (!confirmed) return;
+        ensureNotesHaveBlockIds(data.notes);
         localStorage.setItem('notes', JSON.stringify(data.notes));
         localStorage.setItem('persons', JSON.stringify(Array.isArray(data.persons) ? data.persons : []));
         localStorage.setItem('tags', JSON.stringify(Array.isArray(data.tags) ? data.tags : []));

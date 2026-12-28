@@ -1,13 +1,15 @@
 const { ipcRenderer } = require('electron');
 require('./data-store');
+const { ensureBlockIds, ensureNotesHaveBlockIds } = require('./block-ids');
+const { toDateTitle, parseDayTitle, findNoteForTitle, addNoteWithTitle } = require('./day-notes');
 const { touchBlock, setBlockStatus } = require('./block-dates');
 
 // Tablero Kanban: muestra como tarjetas los bloques con estado de todas las notas.
 // Se redibuja solo cuando cambian los datos (evento notes-updated); no usar setInterval.
 
 const COLUMNS = [
-    { status: 'pendiente', name: 'Pendiente' },
-    { status: 'en-progreso', name: 'En progreso' },
+    { status: 'pendiente', name: 'Pendiente', canAdd: true },
+    { status: 'en-progreso', name: 'En progreso', canAdd: true },
     { status: 'en-espera', name: 'En espera' },
     { status: 'hecho', name: 'Hecho' }
 ];
@@ -23,7 +25,7 @@ let lastSignature = null;
 let period = 'semana'; // 'hoy', 'semana' o 'todo'
 const filters = { text: '', person: '', tag: '', priority: '' };
 const showOlder = {}; // estado -> true si la columna muestra también las anteriores
-let editing = null; // { key, html, priority, person, tag } de la tarjeta abierta para editar
+let editing = null; // { id, html, form, priority, person, tag } de la tarjeta abierta para editar
 let draggedTask = null;
 
 // ——— Fechas ———
@@ -38,15 +40,6 @@ function addDays(date, days) {
 
 function getMonday(today) {
     return addDays(today, -((today.getDay() + 6) % 7));
-}
-
-// Una nota es "del día" solo si su título es DD-MM-AAAA
-function parseDayTitle(title) {
-    const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec((title || '').trim());
-    if (!match) return null;
-    const [day, month, year] = match.slice(1).map(Number);
-    const date = new Date(year, month - 1, day);
-    return date.getMonth() === month - 1 && date.getDate() === day ? date : null;
 }
 
 function getPeriodBounds(today) {
@@ -94,6 +87,12 @@ function htmlToText(html) {
     return template.content.textContent.replace(/\s+/g, ' ').trim();
 }
 
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
 // Fecha que decide si la tarjeta entra en el período: las terminadas, cuándo se terminaron;
 // el resto, el día de su nota o, si la nota no es de un día, cuándo se creó la tarea
 function getTaskDate(note, block) {
@@ -105,14 +104,15 @@ function getTaskDate(note, block) {
 
 function loadTasks() {
     const newTasks = [];
-    readList('notes').forEach((note) => {
-        (note.blocks || []).forEach((block, blockIndex) => {
+    const notes = readList('notes');
+    if (ensureNotesHaveBlockIds(notes)) localStorage.setItem('notes', JSON.stringify(notes));
+    notes.forEach((note) => {
+        (note.blocks || []).forEach((block) => {
             if (block.type === 'divider' || !COLUMNS.some((c) => c.status === block.status)) return;
             newTasks.push({
-                key: `${note.id}-${blockIndex}`,
+                id: block.id,
                 noteId: note.id,
                 noteTitle: note.title || 'Sin título',
-                blockIndex,
                 html: block.content || '',
                 text: htmlToText(block.content),
                 status: block.status,
@@ -132,26 +132,67 @@ function loadTasks() {
     if (signature === lastSignature) return;
     lastSignature = signature;
 
-    if (editing && !tasks.some((t) => t.key === editing.key && t.html === editing.html)) editing = null;
+    if (editing && !tasks.some((t) => t.id === editing.id)) editing = null;
     renderFilterOptions();
     render();
 }
 
-// Leer las notas justo antes de escribir. Si el bloque ya no es el de la tarjeta, no tocar nada.
+// Leer las notas justo antes de escribir y buscar el bloque por su identificador
 function changeBlock(task, change) {
     const notes = readList('notes');
     const note = notes.find((n) => n.id === task.noteId);
-    const block = note && note.blocks && note.blocks[task.blockIndex];
-    if (!block || (block.content || '') !== task.html || block.status !== task.status) {
+    const block = note && (note.blocks || []).find((b) => b.id === task.id);
+    if (!block) {
         loadTasks();
-        showMessage('La nota cambió mientras tanto. Inténtalo de nuevo.');
+        showMessage('La tarea ya no está en la nota.');
         return false;
     }
     change(block, note);
-    localStorage.setItem('notes', JSON.stringify(notes));
-    ipcRenderer.send('note-updated', note);
-    loadTasks();
+    saveNotes(notes, note);
     return true;
+}
+
+function saveNotes(notes, changedNote) {
+    localStorage.setItem('notes', JSON.stringify(notes));
+    ipcRenderer.send('note-updated', changedNote);
+    loadTasks();
+}
+
+// Solo al cambiar el texto: mover una tarjeta no cuenta como modificar la nota
+function touchNoteContent(note) {
+    note.updatedAt = new Date().toISOString();
+    // El listado vuelve a generar el resumen
+    delete note.summary;
+    delete note.contentHash;
+}
+
+// Agregar una tarea al final de la nota de hoy. Si la nota no existe, se crea.
+function addTask(text, status) {
+    const notes = readList('notes');
+    const title = toDateTitle(new Date());
+    const note = findNoteForTitle(notes, title) || addNoteWithTitle(notes, title);
+    const now = new Date().toISOString();
+    const block = {
+        content: escapeHtml(text),
+        status,
+        priority: '',
+        assignedPerson: null,
+        tag: null,
+        blockUpdatedAt: now,
+        createdAt: now
+    };
+    note.blocks = note.blocks || [];
+    // Si la nota termina en un bloque vacío (donde se sigue escribiendo), la tarea va antes
+    const last = note.blocks[note.blocks.length - 1];
+    const endsEmpty = last && last.type !== 'divider' && !last.status && !htmlToText(last.content);
+    note.blocks.splice(note.blocks.length - (endsEmpty ? 1 : 0), 0, block);
+    ensureBlockIds(note.blocks);
+    touchNoteContent(note);
+    saveNotes(notes, note);
+
+    const task = tasks.find((t) => t.id === block.id);
+    showMessage('Tarea agregada a la nota de hoy.' +
+        (task && !matchesFilters(task) ? ' No se ve por los filtros activos.' : ''));
 }
 
 function moveTask(task, status) {
@@ -159,26 +200,66 @@ function moveTask(task, status) {
     return changeBlock(task, (block) => setBlockStatus(block, status));
 }
 
+function startEditing(task) {
+    editing = {
+        id: task.id,
+        html: task.html,
+        priority: task.priority,
+        person: task.person ? task.person.id : '',
+        tag: task.tag ? task.tag.id : ''
+    };
+    editing.form = createEditForm(task);
+    render();
+    const text = editing.form.querySelector('.card-form-text');
+    text.focus();
+    window.getSelection().selectAllChildren(text);
+    window.getSelection().collapseToEnd();
+}
+
+function stopEditing() {
+    editing = null;
+    render();
+}
+
 function saveEditing(task) {
     const values = editing;
+    const textEl = values.form.querySelector('.card-form-text');
+    const textChanged = textEl.innerHTML !== values.shownHtml;
+    const current = tasks.find((t) => t.id === task.id) || task;
+    if (textChanged && !htmlToText(textEl.innerHTML)) {
+        showMessage('Escribe un texto o usa Eliminar para quitar la tarea.');
+        return;
+    }
+    if (textChanged && current.html !== values.html) {
+        values.html = current.html;
+        showMessage('El texto también cambió en la nota. Guarda de nuevo para reemplazarlo.');
+        return;
+    }
+
+    const personChanged = values.person !== (task.person ? task.person.id : '');
+    const tagChanged = values.tag !== (task.tag ? task.tag.id : '');
+    const priorityChanged = values.priority !== task.priority;
     editing = null;
-    const samePerson = values.person === (task.person ? task.person.id : '');
-    const sameTag = values.tag === (task.tag ? task.tag.id : '');
-    if (values.priority === task.priority && samePerson && sameTag) {
+    if (!textChanged && !personChanged && !tagChanged && !priorityChanged) {
         render();
         return;
     }
-    const saved = changeBlock(task, (block) => {
-        block.priority = values.priority;
-        if (!samePerson) {
+    // Escribir solo lo que se cambió aquí, para no pisar lo que haya cambiado en la nota
+    const saved = changeBlock(task, (block, note) => {
+        if (priorityChanged) block.priority = values.priority;
+        if (personChanged) {
             const person = persons.find((p) => p.id === values.person);
             block.assignedPerson = person
                 ? { id: person.id, firstName: person.firstName, lastName: person.lastName || '' }
                 : null;
         }
-        if (!sameTag) {
+        if (tagChanged) {
             const tag = tags.find((t) => t.id === values.tag);
             block.tag = tag ? { id: tag.id, name: tag.name } : null;
+        }
+        if (textChanged) {
+            block.content = textEl.innerHTML;
+            touchNoteContent(note);
         }
         touchBlock(block);
     });
@@ -193,7 +274,10 @@ function confirmDelete(task) {
     dialog.onclose = () => {
         if (dialog.returnValue !== 'delete') return;
         editing = null;
-        const deleted = changeBlock(task, (block, note) => note.blocks.splice(task.blockIndex, 1));
+        const deleted = changeBlock(task, (block, note) => {
+            note.blocks.splice(note.blocks.indexOf(block), 1);
+            touchNoteContent(note);
+        });
         if (deleted) showMessage('Tarea eliminada.');
         else render();
     };
@@ -270,7 +354,26 @@ function matchesFilters(task) {
 
 function createEditForm(task) {
     const form = el('div', 'card-form');
-    form.appendChild(el('div', 'card-form-text', task.text || 'Sin contenido'));
+    // Se edita el contenido con su formato (negritas, viñetas), igual que en la nota
+    const text = el('div', 'card-form-text');
+    text.contentEditable = 'true';
+    text.setAttribute('role', 'textbox');
+    text.setAttribute('aria-multiline', 'true');
+    text.setAttribute('aria-label', 'Texto de la tarea');
+    text.innerHTML = task.html;
+    editing.shownHtml = text.innerHTML;
+    text.addEventListener('paste', (e) => {
+        e.preventDefault();
+        document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+    });
+    text.addEventListener('keydown', (e) => {
+        // Enter guarda; Mayús+Enter agrega una línea
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+            e.preventDefault();
+            saveEditing(task);
+        }
+    });
+    form.appendChild(text);
 
     const fields = el('div', 'card-form-fields');
     const addSelect = (label, key, fill) => {
@@ -295,12 +398,12 @@ function createEditForm(task) {
     const actions = el('div', 'card-form-actions');
     actions.append(
         button('btn-primary', 'Guardar', () => saveEditing(task)),
-        button('btn-text', 'Cancelar', () => { editing = null; render(); }),
+        button('btn-text', 'Cancelar', stopEditing),
         button('btn-text card-delete-btn', 'Eliminar', () => confirmDelete(task))
     );
     form.appendChild(actions);
     form.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') { editing = null; render(); }
+        if (e.key === 'Escape') stopEditing();
     });
     return form;
 }
@@ -308,8 +411,8 @@ function createEditForm(task) {
 function createCard(task, today) {
     const done = task.status === 'hecho';
     const card = el('article', 'kanban-card' + (done ? ' is-done' : ''));
-    if (editing && editing.key === task.key) {
-        card.appendChild(createEditForm(task));
+    if (editing && editing.id === task.id) {
+        card.appendChild(editing.form);
         return card;
     }
 
@@ -325,20 +428,7 @@ function createCard(task, today) {
         card.classList.remove('dragging');
         document.querySelectorAll('.kanban-column.drag-over').forEach((c) => c.classList.remove('drag-over'));
     });
-    card.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        editing = {
-            key: task.key,
-            html: task.html,
-            priority: task.priority,
-            person: task.person ? task.person.id : '',
-            tag: task.tag ? task.tag.id : ''
-        };
-        render();
-        document.querySelector('.card-form select').focus();
-    });
-
-    const openNote = () => ipcRenderer.send('open-note-from-kanban', task.noteId, task.blockIndex);
+    const openNote = () => ipcRenderer.send('open-note-from-kanban', task.noteId, task.id);
 
     const main = el('div', 'card-main');
     const toggle = button('card-toggle', '', () => {
@@ -349,8 +439,8 @@ function createCard(task, today) {
     toggle.title = done ? 'Volver a Pendiente' : 'Marcar como hecha';
     toggle.setAttribute('aria-label', toggle.title);
     toggle.innerHTML = '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2 5 8.7 9.5 3.6"/></svg>';
-    const text = button('card-text', task.text || 'Sin contenido', openNote);
-    text.title = 'Abrir en la nota (clic derecho para cambiar prioridad, persona o etiqueta)';
+    const text = button('card-text', task.text || 'Sin contenido', () => startEditing(task));
+    text.title = 'Editar tarea';
     main.append(toggle, text);
     if (task.priority) {
         main.appendChild(el('span', `card-priority priority-${task.priority}`, task.priority.toUpperCase()));
@@ -378,9 +468,9 @@ function renderColumn(column, visibleTasks, today, bounds) {
     const inColumn = visibleTasks.filter((t) => t.status === status);
     const current = inColumn.filter((t) => t.time >= bounds.start && t.time < bounds.end);
     const older = inColumn.filter((t) => t.time < bounds.start);
-    if (status === 'hecho') {
-        [current, older].forEach((list) => list.sort((a, b) => b.time - a.time));
-    }
+    // Lo más reciente primero. Lo que no está hecho se ordena por día y conserva el orden de la nota.
+    const sortKey = (t) => (status === 'hecho' ? t.time : startOfDay(new Date(t.time)).getTime());
+    [current, older].forEach((list) => list.sort((a, b) => sortKey(b) - sortKey(a)));
     const shown = showOlder[status] ? current.concat(older) : current;
 
     document.getElementById(`count-${status}`).textContent = current.length;
@@ -409,15 +499,62 @@ function render() {
     });
     document.getElementById('clearFiltersBtn').hidden = !Object.values(filters).some(Boolean);
 
-    const visibleTasks = tasks.filter(matchesFilters);
+    // La tarjeta en edición no se oculta aunque deje de cumplir los filtros
+    const visibleTasks = tasks.filter((t) => matchesFilters(t) || (editing && editing.id === t.id));
+    // Al redibujar se vuelve a insertar el formulario abierto: conservar el cursor
+    const active = document.activeElement;
+    const inForm = editing && editing.form.contains(active);
+    const selection = window.getSelection();
+    const range = inForm && selection.rangeCount ? selection.getRangeAt(0) : null;
+    const caret = range && [range.startContainer, range.startOffset, range.endContainer, range.endOffset];
     COLUMNS.forEach((column) => renderColumn(column, visibleTasks, today, bounds));
+    if (inForm && editing.form.isConnected) {
+        active.focus();
+        if (caret && active.isContentEditable) selection.setBaseAndExtent(...caret);
+    }
 }
 
 // ——— Inicio: los listeners de columnas y filtros se agregan una sola vez ———
 
+// Queda fuera del contenido que se redibuja, para no perder lo que se está escribiendo
+function createAddArea(status) {
+    const area = el('div', 'add-area');
+    const openBtn = button('add-btn', '+ Agregar tarea a la nota de hoy', () => toggle(true));
+    const form = el('form', 'add-form');
+    const input = el('input', 'field');
+    input.placeholder = 'Escribe la tarea';
+    input.setAttribute('aria-label', 'Nueva tarea');
+    const submit = el('button', 'btn-primary', 'Agregar');
+    form.append(input, submit);
+
+    const toggle = (open) => {
+        openBtn.hidden = open;
+        form.hidden = !open;
+        input.value = '';
+        (open ? input : openBtn).focus();
+    };
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) {
+            toggle(false);
+            return;
+        }
+        addTask(text, status);
+        input.value = '';
+        input.focus();
+    });
+    form.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') toggle(false);
+    });
+    form.hidden = true;
+    area.append(openBtn, form);
+    return area;
+}
+
 function setupColumns() {
     const board = document.getElementById('kanbanBoard');
-    COLUMNS.forEach(({ status, name }) => {
+    COLUMNS.forEach(({ status, name, canAdd }) => {
         const section = el('section', 'kanban-column');
         section.dataset.status = status;
         section.setAttribute('aria-label', name);
@@ -427,7 +564,7 @@ function setupColumns() {
         header.append(el('h2', '', name), count);
         const content = el('div', 'column-content');
         content.id = `column-${status}`;
-        section.append(header, content);
+        section.append(header, ...(canAdd ? [createAddArea(status)] : []), content);
 
         section.addEventListener('dragover', (e) => {
             if (!draggedTask) return;

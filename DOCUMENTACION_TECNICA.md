@@ -58,6 +58,7 @@ La aplicación tiene **5 tipos de ventanas**:
   content: "...",                        // Contenido HTML (legacy, se usa blocks)
   blocks: [                              // Array de bloques de texto
     {
+      id: "9b1c…",                        // Identificador único del bloque
       content: "<p>Texto del bloque</p>", // Contenido HTML del bloque
       status: "pendiente",                // Estado: '', 'pendiente', 'en-progreso', 'en-espera', 'hecho'
       priority: "p1",                    // Prioridad: '', 'p5', 'p4', 'p3', 'p2', 'p1'
@@ -272,7 +273,7 @@ ipcRenderer.on('note-updated', (event, noteData) => {
 
 **Importante**: El Kanban NO se actualiza automáticamente cada X segundos. Solo se actualiza cuando:
 - Recibe mensaje `notes-updated` desde el proceso principal
-- El usuario realiza una acción (eliminar bloque, cambiar estado)
+- El usuario realiza una acción (agregar, editar o eliminar una tarea, cambiar estado)
 - Se abre la ventana del Kanban
 
 ---
