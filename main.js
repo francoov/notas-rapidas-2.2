@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs').promises;
+const { existsSync } = require('fs');
 
 // Ruta del icono
 const iconPath = path.join(__dirname, 'assets', 'icon.ico');
@@ -142,6 +143,17 @@ app.whenReady().then(() => {
   } catch (err) {
     dataStore = null;
     console.warn('[storage] SQLite no disponible, usando localStorage. Motivo:', err.message);
+    // Si ya hay una base de datos, localStorage solo tiene notas antiguas: no abrir con ellas
+    if (existsSync(path.join(app.getPath('userData'), 'notas-rapidas.db'))) {
+      dialog.showErrorBox(
+        'No se pudo abrir la base de datos',
+        'Tus notas no se modificaron. La app se cerrará para no mostrar una copia antigua.\n\n' +
+        'Si la abriste desde el código, ejecuta "npm run rebuild:sqlite" y vuelve a intentarlo.\n\n' +
+        `Detalle: ${err.message}`
+      );
+      app.quit();
+      return;
+    }
   }
   openWeeklyWindow();
 

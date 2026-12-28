@@ -8,6 +8,7 @@ App de escritorio (Electron, JavaScript sin framework) para notas diarias y tare
 ## Comandos
 
 - `npm start`: abrir en desarrollo. Hay una sola instancia permitida: si queda una ventana abierta, los cambios no se ven.
+- `npm run rebuild:sqlite`: preparar SQLite para Electron. Hace falta después de `npm install`; sin esto la app no puede leer la base de datos.
 - `npm run build:win`: compilar el `.exe` en `dist/`. Sube la versión en `package.json`.
 
 ## Mapa
