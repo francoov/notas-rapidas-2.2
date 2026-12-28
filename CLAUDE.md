@@ -15,6 +15,7 @@ App de escritorio (Electron, JavaScript sin framework) para notas diarias y tare
 - `main.js`: ventanas y mensajes entre ellas. Al iniciar abre la vista semanal; el listado se crea solo al pedirlo.
 - `weekly-*`: vista semanal. Cada día incrusta `note.html?embedded=1` en un iframe.
 - `note-*`: editor de una nota. `main-renderer.js` + `index.html`: listado. `kanban-*`, `settings-*`, `closed-notes-*`: sus ventanas.
+- `block-dates.js`: fechas de última modificación y de término de un bloque; usarlo al cambiar un estado.
 - `data-store.js`: redirige `localStorage` a SQLite para `notes`, `persons` y `tags`. `db/`: SQLite.
 
 ## Reglas importantes

@@ -36,7 +36,7 @@ La aplicación tiene **5 tipos de ventanas**:
 
 3. **Tablero Kanban** (`kanban.html` + `kanban-renderer.js`)
    - Visualización de bloques de todas las notas en formato Kanban
-   - Filtros por persona, prioridad, etiqueta, fecha
+   - Período (Hoy, Semana, Todo) y filtros por texto, persona, etiqueta y prioridad
 
 4. **Configuración** (`settings.html` + `settings-renderer.js`)
    - Gestión de personas
@@ -59,7 +59,7 @@ La aplicación tiene **5 tipos de ventanas**:
   blocks: [                              // Array de bloques de texto
     {
       content: "<p>Texto del bloque</p>", // Contenido HTML del bloque
-      status: "pendiente",                // Estado: '', 'pendiente', 'en-progreso', 'hecho'
+      status: "pendiente",                // Estado: '', 'pendiente', 'en-progreso', 'en-espera', 'hecho'
       priority: "p1",                    // Prioridad: '', 'p5', 'p4', 'p3', 'p2', 'p1'
       assignedPerson: {                  // Persona asignada (objeto completo)
         id: "person-123",
@@ -72,7 +72,8 @@ La aplicación tiene **5 tipos de ventanas**:
       },
       createdAt: "2026-02-05T10:30:00.000Z",  // Fecha de creación del bloque
       blockUpdatedAt: "2026-02-05T11:00:00.000Z", // Última actualización del bloque
-      marked: false                      // Si el bloque está marcado (bandera roja)
+      completedAt: "2026-02-05T11:00:00.000Z", // Cuándo se terminó (solo con estado 'hecho')
+      marked: false                      // Sin uso: era la bandera del Kanban anterior
     }
   ],
   createdAt: "2026-02-05T10:00:00.000Z",    // Fecha de creación de la nota
@@ -107,7 +108,7 @@ La aplicación tiene **5 tipos de ventanas**:
 
 **Bloques**: Cada nota está dividida en "bloques" de texto. Cada bloque puede tener:
 - Su propio contenido de texto
-- Estado (pendiente, en progreso, hecho)
+- Estado (pendiente, en progreso, en espera, hecho)
 - Prioridad (P1 a P5)
 - Persona asignada
 - Etiqueta
@@ -265,8 +266,8 @@ ipcRenderer.on('note-updated', (event, noteData) => {
 
 1. Kanban carga todas las notas de localStorage
 2. Extrae todos los bloques de todas las notas
-3. Los agrupa por estado (Pendiente, En Progreso, Hecho)
-4. Aplica filtros si hay
+3. Los agrupa por estado (Pendiente, En progreso, En espera, Hecho)
+4. Aplica el período y los filtros. "Hecho" usa la fecha de término; el resto, el día de la nota o, si no es una nota del día, la fecha de creación del bloque
 5. Renderiza las tarjetas
 
 **Importante**: El Kanban NO se actualiza automáticamente cada X segundos. Solo se actualiza cuando:

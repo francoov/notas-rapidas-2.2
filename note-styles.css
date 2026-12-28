@@ -296,16 +296,6 @@ body.shift-pressed .content-block * {
     }
 }
 
-/* Bloque marcado - teñido de rojo */
-.content-block.marked {
-    background: rgba(244, 67, 54, 0.15) !important;
-    border-radius: 4px;
-}
-
-.content-block.marked:hover {
-    background: rgba(244, 67, 54, 0.2) !important;
-}
-
 .block-content {
     flex: 1;
     outline: none;
@@ -424,6 +414,12 @@ body.shift-pressed .content-block * {
     background: rgba(33, 150, 243, 0.15);
     border-color: #2196F3;
     color: #64B5F6;
+}
+
+.chip-status.chip-en-espera {
+    background: rgba(171, 71, 188, 0.18);
+    border-color: #AB47BC;
+    color: #CE93D8;
 }
 
 .chip-status.chip-hecho {

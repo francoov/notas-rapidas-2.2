@@ -4,6 +4,7 @@ const {
     createLoadingController,
     createInlineSkeleton
 } = require('./skeleton-loader');
+const { touchBlock, setBlockStatus } = require('./block-dates');
 
 let noteId = null;
 let noteData = {
@@ -299,12 +300,6 @@ function renderContent() {
             if (blockData.tag && blockData.tag.id) {
                 block.dataset.tagId = blockData.tag.id;
             }
-            // Actualizar clase marked si el bloque está marcado
-            if (blockData.marked) {
-                block.classList.add('marked');
-            } else {
-                block.classList.remove('marked');
-            }
             noteContent.appendChild(block);
         });
     }
@@ -322,10 +317,6 @@ function createBlockElement(content, blockData) {
         block.dataset.priority = blockData.priority || '';
         if (blockData.tag && blockData.tag.id) {
             block.dataset.tagId = blockData.tag.id;
-        }
-        // Agregar clase "marked" si el bloque está marcado
-        if (blockData.marked) {
-            block.classList.add('marked');
         }
     }
     
@@ -391,10 +382,11 @@ function updateBlockChips(block, blockData) {
     const statusLabels = {
         'pendiente': 'Pendiente',
         'en-progreso': 'En progreso',
+        'en-espera': 'En espera',
         'hecho': 'Hecho'
     };
     
-    const statusOrder = ['', 'pendiente', 'en-progreso', 'hecho'];
+    const statusOrder = ['', 'pendiente', 'en-progreso', 'en-espera', 'hecho'];
     
     const priorityLabels = {
         'p5': 'P5',
@@ -573,7 +565,7 @@ function saveBlockContent(blockElement) {
     
     // Actualizar blockUpdatedAt si el contenido cambió
     if (oldContent !== newContent) {
-        blockData.blockUpdatedAt = new Date().toISOString();
+        touchBlock(blockData);
     }
 }
 
@@ -1351,6 +1343,7 @@ function updateMenuValues(status, priority, assignedPerson = null, tag = null) {
         '': 'Sin estado',
         'pendiente': 'Pendiente',
         'en-progreso': 'En progreso',
+        'en-espera': 'En espera',
         'hecho': 'Hecho'
     };
     
@@ -1453,7 +1446,7 @@ function updateMenuValues(status, priority, assignedPerson = null, tag = null) {
 function navigateStatus(direction) {
     if (!currentBlockElement) return;
     
-    const statusOrder = ['', 'pendiente', 'en-progreso', 'hecho'];
+    const statusOrder = ['', 'pendiente', 'en-progreso', 'en-espera', 'hecho'];
     const blockData = getBlockData(currentBlockElement);
     const currentStatus = blockData.status || '';
     const currentIndex = statusOrder.indexOf(currentStatus);
@@ -1614,9 +1607,10 @@ function populateHandleStatusDropdown(currentStatus) {
         '': 'Sin estado',
         pendiente: 'Pendiente',
         'en-progreso': 'En progreso',
+        'en-espera': 'En espera',
         hecho: 'Hecho'
     };
-    const order = ['', 'pendiente', 'en-progreso', 'hecho'];
+    const order = ['', 'pendiente', 'en-progreso', 'en-espera', 'hecho'];
     dropdown.innerHTML = '';
     order.forEach((val) => {
         const opt = document.createElement('div');
@@ -2313,24 +2307,22 @@ function applyBlockMetadata(blockElement, status, priority, assignedPerson = nul
     // Guardar estado previo para poder deshacer (Ctrl+Z) cambios de parámetros
     pushUndoState();
     const blockData = getBlockData(blockElement);
-    const oldStatus = blockData.status || '';
     const oldPriority = blockData.priority || '';
     const oldPersonId = blockData.assignedPerson ? blockData.assignedPerson.id : null;
     const oldTagId = blockData.tag ? blockData.tag.id : null;
     
-    blockData.status = status || '';
+    setBlockStatus(blockData, status || '');
     blockData.priority = priority || '';
     blockData.assignedPerson = assignedPerson || null;
     blockData.tag = tag || null;
     
-    // Actualizar blockUpdatedAt si algún parámetro cambió
-    const statusChanged = oldStatus !== (status || '');
+    // Actualizar blockUpdatedAt si algún parámetro cambió (si cambió el estado, ya lo hizo setBlockStatus)
     const priorityChanged = oldPriority !== (priority || '');
     const personChanged = oldPersonId !== (assignedPerson ? assignedPerson.id : null);
     const tagChanged = oldTagId !== (tag ? tag.id : null);
     
-    if (statusChanged || priorityChanged || personChanged || tagChanged) {
-        blockData.blockUpdatedAt = new Date().toISOString();
+    if (priorityChanged || personChanged || tagChanged) {
+        touchBlock(blockData);
     }
     
     blockElement.dataset.status = status || '';
@@ -3121,6 +3113,7 @@ function copySelectedBlocks() {
     const statusLabels = {
         'pendiente': 'Pendiente',
         'en-progreso': 'En progreso',
+        'en-espera': 'En espera',
         'hecho': 'Hecho'
     };
     
@@ -4068,7 +4061,11 @@ function mergeBlockWithPrevious(index) {
         caretOffset = textLength(previous);
         if (textLength(current) > 0) {
             previous.content = joinBlockHtml(previous.content, current.content);
-            previous.blockUpdatedAt = new Date().toISOString();
+            touchBlock(previous);
+            // Si hereda el estado "Hecho" del de abajo, hereda también cuándo se terminó
+            if (!previous.status && current.status === 'hecho') {
+                previous.completedAt = current.completedAt || current.blockUpdatedAt;
+            }
             // Se mantienen los estados del bloque de arriba; los que le falten se toman del de abajo
             ['status', 'priority', 'assignedPerson', 'tag', 'marked'].forEach((field) => {
                 if (!previous[field] && current[field]) previous[field] = current[field];
@@ -4123,7 +4120,7 @@ function splitBlockAtCaret(block, contentDiv) {
     } else {
         added.content = below.innerHTML;
         current.content = contentDiv.innerHTML;
-        current.blockUpdatedAt = added.blockUpdatedAt;
+        touchBlock(current);
         noteData.blocks.splice(index + 1, 0, added);
     }
 
