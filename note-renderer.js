@@ -4,6 +4,7 @@ const {
     createLoadingController,
     createInlineSkeleton
 } = require('./skeleton-loader');
+const { ensureBlockIds } = require('./block-ids');
 const { touchBlock, setBlockStatus } = require('./block-dates');
 
 let noteId = null;
@@ -100,6 +101,7 @@ function syncNoteDataFromDom() {
 
 function cloneCurrentNoteSnapshot() {
     syncNoteDataFromDom();
+    ensureBlockIds(noteData.blocks);
     return {
         blocks: JSON.parse(JSON.stringify(noteData.blocks || [])),
         title: noteData.title || ''
@@ -254,6 +256,7 @@ function loadNote() {
         noteData.blocks = [];
         renderContent(); // Renderizar bloque vacío inicial
     }
+    ensureBlockIds(noteData.blocks);
     lastPersistedSignature = buildPersistedSignature(noteData);
     
     // Si es una nota nueva, enfocar el título después de renderizar
@@ -2373,6 +2376,7 @@ function saveNote() {
         saveBlockContent(block);
     });
     
+    ensureBlockIds(noteData.blocks);
     noteData.title = document.getElementById('noteTitle').value;
     const currentSignature = buildPersistedSignature(noteData);
     if (currentSignature === lastPersistedSignature) {
@@ -3752,15 +3756,7 @@ setInterval(() => {
 }, 2000);
 
 // Escuchar mensaje para enfocar un bloque específico (desde Kanban)
-ipcRenderer.on('focus-block', (event, blockIndex) => {
-    // Asegurar que blockIndex sea un número
-    const targetIndex = parseInt(blockIndex, 10);
-    
-    if (isNaN(targetIndex)) {
-        console.error('focus-block: blockIndex inválido', blockIndex);
-        return;
-    }
-    
+ipcRenderer.on('focus-block', (event, blockId) => {
     // Intentar múltiples veces para asegurar que el contenido esté cargado
     let attempts = 0;
     const maxAttempts = 25;
@@ -3785,6 +3781,7 @@ ipcRenderer.on('focus-block', (event, blockIndex) => {
             return;
         }
         
+        const targetIndex = (noteData.blocks || []).findIndex((b) => b.id === blockId);
         if (blocks[targetIndex]) {
             const targetBlock = blocks[targetIndex];
             const contentDiv = targetBlock.querySelector('.block-content');
@@ -3853,6 +3850,7 @@ ipcRenderer.on('note-data-updated', (event, updatedNoteData) => {
             document.getElementById('noteTitle').value = noteData.title || '';
             // Re-renderizar el contenido para reflejar los cambios
             renderContentKeepingScroll();
+            ensureBlockIds(noteData.blocks);
             // Lo recibido ya está guardado: no volver a guardarlo al cerrar
             lastPersistedSignature = buildPersistedSignature(noteData);
         } else if (!contentChanged || incomingIsStale) {

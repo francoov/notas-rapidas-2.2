@@ -8,6 +8,7 @@ App de escritorio (Electron, JavaScript sin framework) para notas diarias y tare
 ## Comandos
 
 - `npm start`: abrir en desarrollo. Hay una sola instancia permitida: si queda una ventana abierta, los cambios no se ven.
+- `npm run rebuild:sqlite`: preparar SQLite para Electron. Hace falta después de `npm install`; sin esto la app no puede leer la base de datos.
 - `npm run build:win`: compilar el `.exe` en `dist/`. Sube la versión en `package.json`.
 
 ## Mapa
@@ -15,6 +16,8 @@ App de escritorio (Electron, JavaScript sin framework) para notas diarias y tare
 - `main.js`: ventanas y mensajes entre ellas. Al iniciar abre la vista semanal; el listado se crea solo al pedirlo.
 - `weekly-*`: vista semanal. Cada día incrusta `note.html?embedded=1` en un iframe.
 - `note-*`: editor de una nota. `main-renderer.js` + `index.html`: listado. `kanban-*`, `settings-*`, `closed-notes-*`: sus ventanas.
+- `block-ids.js`: identificador (`id`) de cada bloque; buscar los bloques por él y no por su posición.
+- `day-notes.js`: título, búsqueda y creación de las notas del día.
 - `block-dates.js`: fechas de última modificación y de término de un bloque; usarlo al cambiar un estado.
 - `data-store.js`: redirige `localStorage` a SQLite para `notes`, `persons` y `tags`. `db/`: SQLite.
 
